@@ -58,7 +58,9 @@ async function handleMessage(message) {
 
 async function startBot() {
   let offset = 0;
-  console.log("Medad Alghaim bot started with Telegram long polling.");
+  console.log("Medad Alghaim bot starting with Telegram long polling.");
+  await telegram.post("/deleteWebhook", { drop_pending_updates: false });
+  console.log("Telegram webhook cleared; polling is active.");
 
   while (true) {
     try {
