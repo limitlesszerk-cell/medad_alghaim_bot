@@ -53,6 +53,33 @@ async function handleMessage(message) {
   const userText = message.text.trim();
   if (!userText) return;
 
+  // Manual channel publishing: /publish followed by the post text.
+  if (userText.startsWith("/publish")) {
+    const post = userText.replace(/^\/publish(?:@\w+)?\s*/, "").trim();
+    try {
+      if (!post) {
+        await sendMessage(chatId, "أرسل الأمر بهذا الشكل:\n/publish\nثم ضع نص المنشور كاملًا في الرسالة.");
+        return;
+      }
+
+      const member = await telegram.get("/getChatMember", {
+        params: { chat_id: CHANNEL_ID, user_id: message.from.id }
+      });
+      const status = member.data?.result?.status;
+      if (!member.data?.ok || !["creator", "administrator"].includes(status)) {
+        await sendMessage(chatId, "عذرًا، أمر النشر متاح لمشرفي قناة مداد الغيم فقط.");
+        return;
+      }
+
+      await sendMessage(CHANNEL_ID, post);
+      await sendMessage(chatId, "تم إرسال المنشور إلى قناة مداد الغيم بنجاح.");
+    } catch (error) {
+      console.error("Manual publishing error:", error.response?.data || error.message);
+      await sendMessage(chatId, "تعذر نشر المنشور. تأكد أن البوت مشرف في القناة ولديه صلاحية نشر الرسائل، ثم حاول مرة أخرى.");
+    }
+    return;
+  }
+
   try {
     const response = await ai.chat.completions.create({
       model: "openai/gpt-oss-20b",
