@@ -120,12 +120,21 @@ async function publishDailyPost() {
 
     if (!post) throw new Error("AI returned an empty post");
 
-    await telegram.post("/sendMessage", {
+    const telegramResult = await telegram.post("/sendMessage", {
       chat_id: CHANNEL_ID,
       text: post
     });
 
+    if (!telegramResult.data?.ok) {
+      throw new Error(telegramResult.data?.description || "Telegram did not confirm the post");
+    }
+
     console.log("Daily post published successfully.");
+    return true;
+  } catch (error) {
+    console.error("Daily publishing error:", error.response?.data || error.message);
+    throw error;
+  }
   } catch (error) {
     console.error("Daily publishing error:", error.response?.data || error.message);
   }
@@ -144,11 +153,15 @@ function startDailySchedule() {
 
     publishing = true;
     try {
-      await publishDailyPost();
-      state.lastPublishedDate = today;
-      writeState(state);
+      const published = await publishDailyPost();
+      if (!published) throw new Error("Daily post was not confirmed by Telegram");
+
+      const nextState = { ...state, lastPublishedDate: today };
+      writeState(nextState);
+      Object.assign(state, nextState);
+      console.log(`Daily publication recorded for ${today}.`);
     } catch (error) {
-      console.error("Scheduled publishing attempt failed:", error.message);
+      console.error("Scheduled publishing attempt failed; it will retry:", error.message);
     } finally {
       publishing = false;
     }
