@@ -1,13 +1,18 @@
+
 const axios = require("axios");
 const OpenAI = require("openai");
 
 const BOT_TOKEN = process.env.BOT_TOKEN;
-const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
+const GROQ_API_KEY = process.env.GROQ_API_KEY;
 
 if (!BOT_TOKEN) throw new Error("Missing BOT_TOKEN environment variable");
-if (!OPENAI_API_KEY) throw new Error("Missing OPENAI_API_KEY environment variable");
+if (!GROQ_API_KEY) throw new Error("Missing GROQ_API_KEY environment variable");
 
-const openai = new OpenAI({ apiKey: OPENAI_API_KEY });
+const ai = new OpenAI({
+  apiKey: GROQ_API_KEY,
+  baseURL: "https://api.groq.com/openai/v1"
+});
+
 const telegram = axios.create({
   baseURL: `https://api.telegram.org/bot${BOT_TOKEN}`,
   timeout: 65000
@@ -33,8 +38,8 @@ async function handleMessage(message) {
   if (!userText) return;
 
   try {
-    const response = await openai.chat.completions.create({
-      model: "gpt-4o-mini",
+    const response = await ai.chat.completions.create({
+      model: "openai/gpt-oss-20b",
       messages: [
         {
           role: "system",
@@ -58,7 +63,8 @@ async function handleMessage(message) {
 
 async function startBot() {
   let offset = 0;
-  console.log("Medad Alghaim bot starting with Telegram long polling.");
+  console.log("Medad Alghaim bot starting with Groq.");
+
   await telegram.post("/deleteWebhook", { drop_pending_updates: false });
   console.log("Telegram webhook cleared; polling is active.");
 
@@ -72,7 +78,9 @@ async function startBot() {
         }
       });
 
-      if (!data.ok) throw new Error("Telegram getUpdates returned an unsuccessful response");
+      if (!data.ok) {
+        throw new Error("Telegram getUpdates returned an unsuccessful response");
+      }
 
       for (const update of data.result || []) {
         offset = update.update_id + 1;
