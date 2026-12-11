@@ -1,4 +1,6 @@
 
+const fs = require("fs");
+const path = require("path");
 const axios = require("axios");
 const OpenAI = require("openai");
 
@@ -20,6 +22,19 @@ const telegram = axios.create({
 });
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const STATE_FILE = path.join(__dirname, "bot-state.json");
+
+function readState() {
+  try {
+    return JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
+  } catch {
+    return { lastPublishedDate: "" };
+  }
+}
+
+function writeState(state) {
+  fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2));
+}
 
 async function sendMessage(chatId, text) {
   const chunks = text.match(/[\s\S]{1,4000}/g) || ["لم أتمكن من إنشاء رد."];
@@ -116,28 +131,32 @@ async function publishDailyPost() {
   }
 }
 
-// متابعة موعد النشر اليومي الساعة 9 مساءً
+// متابعة موعد النشر اليومي الساعة 9 مساءً مع منع التكرار بعد إعادة التشغيل
 function startDailySchedule() {
-  let lastPublishedDate = "";
+  const state = readState();
+  let publishing = false;
 
   async function checkSchedule() {
     const cairo = getCairoTime();
     const today = `${cairo.year}-${cairo.month}-${cairo.day}`;
 
-    if (
-      cairo.hour === "21" &&
-      cairo.minute === "00" &&
-      lastPublishedDate !== today
-    ) {
-      lastPublishedDate = today;
+    if (cairo.hour < "21" || state.lastPublishedDate === today || publishing) return;
+
+    publishing = true;
+    try {
       await publishDailyPost();
+      state.lastPublishedDate = today;
+      writeState(state);
+    } catch (error) {
+      console.error("Scheduled publishing attempt failed:", error.message);
+    } finally {
+      publishing = false;
     }
   }
 
   checkSchedule();
   setInterval(checkSchedule, 30 * 1000);
-
-  console.log("Daily schedule enabled: 9:00 PM Cairo time.");
+  console.log("Daily schedule enabled: after 9:00 PM Cairo time.");
 }
 
 async function startBot() {
