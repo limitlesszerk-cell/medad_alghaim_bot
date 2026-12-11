@@ -135,9 +135,6 @@ async function publishDailyPost() {
     console.error("Daily publishing error:", error.response?.data || error.message);
     throw error;
   }
-  } catch (error) {
-    console.error("Daily publishing error:", error.response?.data || error.message);
-  }
 }
 
 // متابعة موعد النشر اليومي الساعة 9 مساءً مع منع التكرار بعد إعادة التشغيل
