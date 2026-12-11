@@ -4,6 +4,7 @@ const OpenAI = require("openai");
 
 const BOT_TOKEN = process.env.BOT_TOKEN;
 const GROQ_API_KEY = process.env.GROQ_API_KEY;
+const CHANNEL_ID = "@Medad_AlGhaim";
 
 if (!BOT_TOKEN) throw new Error("Missing BOT_TOKEN environment variable");
 if (!GROQ_API_KEY) throw new Error("Missing GROQ_API_KEY environment variable");
@@ -61,12 +62,96 @@ async function handleMessage(message) {
   }
 }
 
+// الحصول على التاريخ والوقت بتوقيت القاهرة
+function getCairoTime() {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Cairo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23"
+  }).formatToParts(new Date());
+
+  return Object.fromEntries(parts.map((part) => [part.type, part.value]));
+}
+
+// إنشاء منشور يومي للقناة
+async function publishDailyPost() {
+  try {
+    console.log("Preparing daily Medad Alghaim post...");
+
+    const response = await ai.chat.completions.create({
+      model: "openai/gpt-oss-20b",
+      messages: [
+        {
+          role: "system",
+          content: `أنت كاتب محتوى ثقافي وعلمي لقناة مداد الغيم.
+اكتب منشورًا عربيًا أصليًا وجذابًا في كل مرة.
+نوّع الموضوعات بين العلم والكون والتاريخ والفلسفة والعقل والحياة.
+اجعل المنشور مفيدًا وممتعًا، بعنوان جذاب، ومعلومات دقيقة دون اختلاق حقائق.
+استخدم لغة عربية راقية وسهلة، واختتم بسؤال يفتح باب النقاش.
+أضف في النهاية: ☁️ مداد الغيم`
+        },
+        {
+          role: "user",
+          content: "اكتب منشور اليوم للقناة. لا تكرر موضوعات عامة أو مقدمات محفوظة."
+        }
+      ]
+    });
+
+    const post = response.choices?.[0]?.message?.content?.trim();
+
+    if (!post) throw new Error("AI returned an empty post");
+
+    await telegram.post("/sendMessage", {
+      chat_id: CHANNEL_ID,
+      text: post
+    });
+
+    console.log("Daily post published successfully.");
+  } catch (error) {
+    console.error("Daily publishing error:", error.response?.data || error.message);
+  }
+}
+
+// متابعة موعد النشر اليومي الساعة 9 مساءً
+function startDailySchedule() {
+  let lastPublishedDate = "";
+
+  async function checkSchedule() {
+    const cairo = getCairoTime();
+    const today = `${cairo.year}-${cairo.month}-${cairo.day}`;
+
+    if (
+      cairo.hour === "21" &&
+      cairo.minute === "00" &&
+      lastPublishedDate !== today
+    ) {
+      lastPublishedDate = today;
+      await publishDailyPost();
+    }
+  }
+
+  checkSchedule();
+  setInterval(checkSchedule, 30 * 1000);
+
+  console.log("Daily schedule enabled: 9:00 PM Cairo time.");
+}
+
 async function startBot() {
   let offset = 0;
+
   console.log("Medad Alghaim bot starting with Groq.");
 
-  await telegram.post("/deleteWebhook", { drop_pending_updates: false });
+  await telegram.post("/deleteWebhook", {
+    drop_pending_updates: false
+  });
+
   console.log("Telegram webhook cleared; polling is active.");
+
+  startDailySchedule();
 
   while (true) {
     try {
