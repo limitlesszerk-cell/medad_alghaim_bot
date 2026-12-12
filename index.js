@@ -12,7 +12,7 @@ const PORT = Number(process.env.PORT || 3000);
 if (!BOT_TOKEN) throw new Error("Missing BOT_TOKEN environment variable");
 if (!GROQ_API_KEY) throw new Error("Missing GROQ_API_KEY environment variable");
 
-// Health endpoint for the hosting platform.
+// Health endpoint required by the hosting platform.
 http.createServer((req, res) => {
   if (req.method === "GET" && (req.url === "/" || req.url === "/health")) {
     res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
@@ -22,7 +22,7 @@ http.createServer((req, res) => {
   res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
   res.end("Not found");
 }).listen(PORT, "0.0.0.0", () => {
-  console.log(`Health server listening on port ${PORT}.`);
+  console.log("Health server listening on port " + PORT + ".");
 });
 
 const ai = new OpenAI({
@@ -31,7 +31,7 @@ const ai = new OpenAI({
 });
 
 const telegram = axios.create({
-  baseURL: `https://api.telegram.org/bot${BOT_TOKEN}`,
+  baseURL: "https://api.telegram.org/bot" + BOT_TOKEN,
   timeout: 65000
 });
 
@@ -51,7 +51,7 @@ function writeState(state) {
 }
 
 async function sendMessage(chatId, text) {
-  const chunks = text.match(/[\\s\\S]{1,4000}/g) || ["لم أتمكن من إنشاء رد."];
+  const chunks = text.match(/[\s\S]{1,4000}/g) || ["لم أتمكن من إنشاء رد."];
   for (const chunk of chunks) {
     const result = await telegram.post("/sendMessage", {
       chat_id: chatId,
@@ -85,10 +85,10 @@ async function handleMessage(message) {
 
   // Manual channel publishing: /publish followed by the post text.
   if (userText.startsWith("/publish")) {
-    const post = userText.replace(/^\\/publish(?:@\\w+)?\\s*/, "").trim();
+    const post = userText.replace(/^\/publish(?:@\w+)?\s*/, "").trim();
     try {
       if (!post) {
-        await sendMessage(chatId, "أرسل الأمر بهذا الشكل:\\n/publish\\nثم ضع نص المنشور كاملًا في الرسالة.");
+        await sendMessage(chatId, "أرسل الأمر بهذا الشكل:\n/publish\nثم ضع نص المنشور كاملًا في الرسالة.");
         return;
       }
 
@@ -142,14 +142,14 @@ async function handleMessage(message) {
   } catch (error) {
     console.error("Message or publishing error:", error.response?.data || error.message);
     try {
-      await sendMessage(chatId, "وصلتني رسالتك، لكن تعذر إكمال العملية. إذا كان الطلب يتضمن نشرًا، فتحقق من أن البوت مشرف في القناة ولديه صلاحية نشر الرسائل. لم أؤكد النشر لأن تيليجرام لم يؤكده.");
+      await sendMessage(chatId, "تعذر إكمال العملية. إذا كان الطلب يتضمن نشرًا، فتحقق من أن البوت مشرف في القناة ولديه صلاحية نشر الرسائل. لم أؤكد النشر لأن تيليجرام لم يؤكده.");
     } catch (sendError) {
       console.error("Telegram send error:", sendError.response?.data || sendError.message);
     }
   }
 }
 
-// الحصول على التاريخ والوقت بتوقيت القاهرة
+// Get date and time in Cairo.
 function getCairoTime() {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Africa/Cairo",
@@ -164,7 +164,7 @@ function getCairoTime() {
   return Object.fromEntries(parts.map((part) => [part.type, part.value]));
 }
 
-// إنشاء منشور يومي للقناة
+// Create the daily channel post.
 async function publishDailyPost() {
   try {
     console.log("Preparing daily Medad Alghaim post...");
@@ -174,12 +174,7 @@ async function publishDailyPost() {
       messages: [
         {
           role: "system",
-          content: `أنت كاتب محتوى ثقافي وعلمي لقناة مداد الغيم.
-اكتب منشورًا عربيًا أصليًا وجذابًا في كل مرة.
-نوّع الموضوعات بين العلم والكون والتاريخ والفلسفة والعقل والحياة.
-اجعل المنشور مفيدًا وممتعًا، بعنوان جذاب، ومعلومات دقيقة دون اختلاق حقائق.
-استخدم لغة عربية راقية وسهلة، واختتم بسؤال يفتح باب النقاش.
-أضف في النهاية: ☁️ مداد الغيم`
+          content: "أنت كاتب محتوى ثقافي وعلمي لقناة مداد الغيم.\nاكتب منشورًا عربيًا أصليًا وجذابًا في كل مرة.\nنوّع الموضوعات بين العلم والكون والتاريخ والفلسفة والعقل والحياة.\nاجعل المنشور مفيدًا وممتعًا، بعنوان جذاب، ومعلومات دقيقة دون اختلاق حقائق.\nاستخدم لغة عربية راقية وسهلة، واختتم بسؤال يفتح باب النقاش.\nأضف في النهاية: ☁️ مداد الغيم"
         },
         {
           role: "user",
@@ -200,14 +195,14 @@ async function publishDailyPost() {
   }
 }
 
-// متابعة موعد النشر اليومي الساعة 9 مساءً مع منع التكرار بعد إعادة التشغيل
+// Run the daily schedule at 9 PM Cairo time, without duplicate posts after restart.
 function startDailySchedule() {
   const state = readState();
   let publishing = false;
 
   async function checkSchedule() {
     const cairo = getCairoTime();
-    const today = `${cairo.year}-${cairo.month}-${cairo.day}`;
+    const today = [cairo.year, cairo.month, cairo.day].join("-");
 
     if (cairo.hour < "21" || state.lastPublishedDate === today || publishing) return;
 
@@ -219,7 +214,7 @@ function startDailySchedule() {
       const nextState = { ...state, lastPublishedDate: today };
       writeState(nextState);
       Object.assign(state, nextState);
-      console.log(`Daily publication recorded for ${today}.`);
+      console.log("Daily publication recorded for " + today + ".");
     } catch (error) {
       console.error("Scheduled publishing attempt failed; it will retry:", error.message);
     } finally {
